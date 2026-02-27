@@ -1,0 +1,61 @@
+---
+alwaysApply: true
+---
+# Auth: Clerk & Data Access Security
+
+All authentication is handled by **Clerk**. Users must only ever access their own data.
+
+## Getting the Current User
+
+In Server Components and Route Handlers, use `auth()` from Clerk:
+
+```ts
+import { auth } from "@clerk/nextjs/server";
+
+const { userId } = await auth();
+if (!userId) {
+  // Not authenticated — return 401 or redirect
+}
+```
+
+In Client Components, use `useAuth()` or `useUser()`:
+
+```ts
+import { useAuth } from "@clerk/nextjs";
+const { userId } = useAuth();
+```
+
+## Data Isolation Rules
+
+- **Always** filter database queries by `userId` for any user-scoped resource.
+- **Never** trust a `userId` from request body or query params — always use the authenticated session.
+- **Always** verify ownership before returning, updating, or deleting a resource.
+
+```ts
+// ✅ GOOD — filters by authenticated userId
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, userId));
+
+// ❌ BAD — uses userId from request input, not session
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, req.body.userId));
+```
+
+## Ownership Verification Pattern
+
+When accessing a specific resource by ID, always confirm ownership:
+
+```ts
+const [deck] = await db
+  .select()
+  .from(decksTable)
+  .where(and(eq(decksTable.id, deckId), eq(decksTable.userId, userId)));
+
+if (!deck) {
+  // Either not found or belongs to another user — return 404 (not 403)
+}
+```
+
+Returning 404 (not 403) prevents leaking information about whether a resource exists.
+
+## Middleware
+
+The [src/middleware.ts](mdc:src/middleware.ts) file handles route protection via Clerk. All protected routes must be covered.

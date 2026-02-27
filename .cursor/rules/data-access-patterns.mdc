@@ -1,0 +1,100 @@
+---
+alwaysApply: true
+---
+# Data Access & Mutation Patterns
+
+## Data Retrieval — Server Components Only
+
+All database reads must happen inside **Server Components**. Never fetch data in Client Components directly.
+
+```tsx
+// ✅ GOOD — data fetched in a Server Component
+export default async function DecksPage() {
+  const { userId } = await auth();
+  const decks = await db.select().from(decksTable).where(eq(decksTable.userId, userId));
+  return <DeckList decks={decks} />;
+}
+
+// ❌ BAD — fetching data in a Client Component
+"use client";
+export function DecksPage() {
+  const [decks, setDecks] = useState([]);
+  useEffect(() => { fetch("/api/decks").then(...) }, []);
+}
+```
+
+## Data Mutations — Server Actions Only
+
+All inserts, updates, and deletes must be performed via **Server Actions**. Never use API route handlers for mutations.
+
+```ts
+// ✅ GOOD — mutation in a Server Action
+"use server";
+export async function createDeck(input: CreateDeckInput) { ... }
+
+// ❌ BAD — mutation in an API route
+export async function POST(req: Request) {
+  const body = await req.json();
+  await db.insert(decksTable).values(body);
+}
+```
+
+## Data Validation — Zod Always
+
+All data passed to Server Actions **must** be validated with Zod before any database operation.
+
+```ts
+import { z } from "zod";
+
+const createDeckSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().max(500).optional(),
+});
+
+type CreateDeckInput = z.infer<typeof createDeckSchema>;
+```
+
+## Server Action Shape
+
+Every Server Action must:
+1. Accept a typed input (inferred from a Zod schema — **never `FormData`**)
+2. Parse and validate the input with `.parse()` or `.safeParse()`
+3. Authenticate the user via `auth()` from Clerk
+4. Perform the database operation
+
+```ts
+"use server";
+
+import { z } from "zod";
+import { auth } from "@clerk/nextjs/server";
+import { db } from "@/db";
+import { decksTable } from "@/db/schema";
+
+const createDeckSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().max(500).optional(),
+});
+
+type CreateDeckInput = z.infer<typeof createDeckSchema>;
+
+export async function createDeck(input: CreateDeckInput) {
+  const { userId } = await auth();
+  if (!userId) throw new Error("Unauthorized");
+
+  const parsed = createDeckSchema.parse(input);
+
+  const [deck] = await db
+    .insert(decksTable)
+    .values({ userId, ...parsed })
+    .returning();
+
+  return deck;
+}
+```
+
+## Rules Summary
+
+- **Read** → Server Component
+- **Write/Update/Delete** → Server Action
+- **Validation** → Zod schema, always
+- **Action input type** → `z.infer<typeof schema>`, never `FormData`

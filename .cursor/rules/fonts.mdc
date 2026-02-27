@@ -1,0 +1,35 @@
+---
+description: Font configuration for this project
+globs: ["src/app/layout.tsx", "src/app/globals.css"]
+alwaysApply: true
+---
+
+# Font: Poppins Only
+
+This project uses **Poppins** as the sole font. Do NOT use Geist, Geist_Mono, Inter, or any other font.
+
+## layout.tsx
+
+Must import and configure Poppins from `next/font/google`:
+
+```tsx
+import { Poppins } from "next/font/google";
+
+const poppins = Poppins({
+  variable: "--font-poppins",
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+});
+```
+
+The `<body>` must use `${poppins.variable}` — no other font variables.
+
+## globals.css
+
+Inside `@theme inline`, `--font-sans` must point to `--font-poppins`:
+
+```css
+--font-sans: var(--font-poppins);
+```
+
+Do NOT add `--font-mono` or any other font variable referencing Geist or other fonts.

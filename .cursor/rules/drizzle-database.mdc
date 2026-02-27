@@ -1,0 +1,53 @@
+---
+alwaysApply: true
+---
+# Database: Drizzle ORM Only
+
+All database interactions in this project must use **Drizzle ORM**. Never use raw SQL strings, other ORMs, or direct database client calls.
+
+## Schema
+
+The schema is defined in [src/db/schema.ts](mdc:src/db/schema.ts) and exports two tables:
+
+- `decksTable` — stores flashcard decks (fields: `id`, `userId`, `name`, `description`, `createdAt`, `updatedAt`)
+- `cardsTable` — stores individual cards (fields: `id`, `deckId`, `front`, `back`, `createdAt`, `updatedAt`)
+
+Always import tables from `@/db/schema`, never redefine them.
+
+## Database Client
+
+The `db` instance is exported from [src/db/index.ts](mdc:src/db/index.ts):
+
+```ts
+import { db } from "@/db";
+```
+
+## Query Patterns
+
+Use Drizzle's query builder for all operations:
+
+```ts
+import { db } from "@/db";
+import { decksTable, cardsTable } from "@/db/schema";
+import { eq, and } from "drizzle-orm";
+
+// Select
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, userId));
+
+// Insert
+const [deck] = await db.insert(decksTable).values({ userId, name, description }).returning();
+
+// Update
+await db.update(decksTable).set({ name, updatedAt: new Date() }).where(eq(decksTable.id, id));
+
+// Delete
+await db.delete(cardsTable).where(eq(cardsTable.id, cardId));
+```
+
+## Rules
+
+- Never write raw SQL (`sql\`...\`` template literals) unless absolutely necessary and no Drizzle equivalent exists.
+- Never access the `neon` client or `sql` connection directly — always go through `db`.
+- Always add new tables and columns to [src/db/schema.ts](mdc:src/db/schema.ts) and generate a migration before using them.
+- Use `returning()` after insert/update when you need the resulting row.
+- Filter by `userId` on all user-scoped queries to enforce data isolation.
